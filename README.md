@@ -1,25 +1,28 @@
 # Drive Vault Keeper
 
-Mirror and back up your entire vault untouched (1:1 binary preservation) to Google Drive once a day, and restore or sync on demand across macOS, Windows, and Android.
+Back up an Obsidian vault to a dedicated Google Drive folder and restore it to another device without changing the file contents. Supports macOS, Windows, and Android.
 
-## Features
+## Version 1.0.4
 
-- **100% Untouched Binary Preservation**: Transfers Markdown notes, PDFs, images, audio, and attachments as raw `ArrayBuffer` streams without modifying a single byte.
-- **Fast Incremental MD5 Comparison**: Compares local MD5 checksums against Google Drive's `md5Checksum` so only newly added or modified files are uploaded or downloaded.
-- **Daily Auto-Backup + On-Demand Push/Pull**:
-  - **Push to Google Drive**: Back up the current device's vault to a dedicated folder on Google Drive.
-  - **Pull from Google Drive**: Mirror the backed-up vault from Google Drive onto another desktop (macOS/Windows) or Android device.
+- Resumable, chunked uploads: on interruption, ask Drive which bytes it received, then continue from the confirmed position. Sessions are saved locally so a subsequent Push can resume an unchanged file. Expired sessions restart with a stable file ID.
+- Compare file contents using Drive checksums instead of treating equal byte lengths as equal content. Desktop uploads and hashes use bounded chunks. Mobile retains the configurable file-size limit.
+- Verify uploaded bytes and restored files. Desktop restore writes to a temporary file, verifies it, then replaces the target; a partial download leaves the previous file in place.
+- Distinguish successful, identical, size-limited and failed files; a partial run is not marked as a successful daily backup.
+- Retry transient network and quota-rate errors with backoff; refresh access tokens after HTTP 401. Never retry a permanent permission denial indefinitely.
+- Detect duplicate normalized paths; leave ambiguous entries untouched. A partial restore cannot prune local files. Automatic Push also leaves newer, differing remote files untouched.
 
-## Installation
+### Installation
 
-1. Open **Settings** -> **Community plugins**.
-2. Select **Browse** and search for **Drive Vault Keeper**.
-3. Select **Install**, then **Enable**.
+Open **Settings → Community plugins → Browse**, search **Drive Vault Keeper** and select Install/Update, then Enable. Alternatively, download the three release assets (`main.js`, `manifest.json`, `styles.css`) into `.obsidian/plugins/drive-vault-keeper` while the plugin is disabled. Do not replace `data.json`, which contains your account and settings. Re-enable the plugin.
 
-## Usage
+### Usage
 
-1. Open **Settings** -> **Drive Vault Keeper** and enter your Google OAuth 2.0 Client ID, Client Secret, and Refresh Token.
-2. Configure your preferred Google Drive target folder name (default: `Obsidian_Archive_Vault`) and daily auto-backup schedule.
-3. Select the **Cloud icon** in the left ribbon (or run **Drive Vault Keeper: Open dashboard** from the Command Palette) to open the control modal:
-   - Select **Push to Google Drive** to upload local changes untouched.
-   - Select **Pull from Google Drive** on any device to download and mirror your remote vault.
+1. In Settings → Drive Vault Keeper enter or retain your OAuth Client ID, Client Secret and Refresh Token. Keep the refresh token and plug-in data private. Version 1.0.4 removes embedded default OAuth credentials; existing saved settings are retained, while fresh installations require their own OAuth credentials.
+2. Select your Drive target folder and configure the desktop daily schedule.
+3. Open the cloud dashboard. **Push** backs up from this device to Drive; **Pull** restores from Drive onto this device. These are directional operations, not a conflict-merging bidirectional sync. Manual Push/Pull can overwrite files on the destination when content differs; keep another verified copy of important files.
+4. If a connection stops, run Push again. It skips verified identical files and attempts to resume an unchanged interrupted file. If a session has expired, it restarts that file. Changing the source file also starts a new session.
+5. Review the final counters. Mobile size-limited files are not backed up or restored; use a desktop for them. Resolve conflicting or newer remote files manually. Enable the optional local-pruning setting only when intentional.
+
+### Tests
+
+Run `node --test tests/keeper.test.cjs` with Node 22 or newer. Tests use fake files and a fake Drive transport, covering partial responses, reconnects, expired sessions, checksum comparison, mobile limits, restore integrity, ambiguous paths, and token renewal. No real credentials or vault data are included.
